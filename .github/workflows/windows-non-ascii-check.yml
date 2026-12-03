@@ -1,0 +1,42 @@
+name: Windows non-ASCII path check
+
+on:
+    workflow_dispatch:
+    push:
+        branches: [ci/windows-non-ascii-check]
+
+jobs:
+    windows:
+        name: Windows (Python ${{ matrix.python-version }})
+        runs-on: windows-latest
+        strategy:
+            fail-fast: false
+            matrix:
+                python-version: ["3.9", "3.13"]
+        steps:
+            - uses: actions/checkout@v4
+              with:
+                  fetch-depth: 0
+            - uses: astral-sh/setup-uv@v6
+              with:
+                  python-version: ${{ matrix.python-version }}
+            - name: Install
+              env:
+                  UV_PYTHON: ${{ matrix.python-version }}
+              run: uv sync --dev
+            - name: Environment
+              run: |
+                  git --version
+                  uv run python -c "import locale, sys; print(sys.version); print(locale.getpreferredencoding(False))"
+            - name: Non-ASCII tests with the fix
+              run: uv run pytest -v tests/test_git_diff_utils.py -k "NonAscii"
+            - name: Same tests against upstream main's source (expected to fail)
+              continue-on-error: true
+              run: |
+                  git fetch https://github.com/microsoft/fabric-cicd.git main
+                  git checkout FETCH_HEAD -- src/fabric_cicd/_common/_git_diff_utils.py
+                  uv run pytest -v tests/test_git_diff_utils.py -k "NonAscii"
+            - name: Full git diff utils test file with the fix
+              run: |
+                  git checkout HEAD -- src/fabric_cicd/_common/_git_diff_utils.py
+                  uv run pytest -q tests/test_git_diff_utils.py
